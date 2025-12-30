@@ -1,0 +1,208 @@
+-- ZindanHub Modern v5.3 Mobile-Ready
+
+-- Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+
+-- Variables
+local ESPObjects = {["Secret"] = Color3.fromRGB(0,0,0), ["OGSecret"] = Color3.fromRGB(255,215,0)}
+local ESPEnabled = true
+local GUIVisible = false
+local SpeedEnabled = false
+local NoClipEnabled = false
+
+-- GUI Setup
+local ScreenGui = Instance.new("ScreenGui", LocalPlayer:WaitForChild("PlayerGui"))
+ScreenGui.Name = "ZindanHub"
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 500, 0, 400)
+MainFrame.Position = UDim2.new(0.5,0,0.5,0)
+MainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+MainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+MainFrame.BackgroundTransparency = 0.15
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Name = "MainFrame"
+MainFrame.Visible = false -- mulai hidden
+MainFrame.Parent = ScreenGui
+
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0,12)
+UICorner.Parent = MainFrame
+
+-- Layout
+local ListLayout = Instance.new("UIListLayout")
+ListLayout.Padding = UDim.new(0, 12)
+ListLayout.FillDirection = Enum.FillDirection.Vertical
+ListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+ListLayout.Parent = MainFrame
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1,0,0,40)
+Title.BackgroundTransparency = 1
+Title.Text = "ZindanHub"
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 24
+Title.TextColor3 = Color3.fromRGB(255,255,255)
+Title.LayoutOrder = 1
+Title.Parent = MainFrame
+
+-- Smooth Switch Toggle (Blue/Gray)
+local TweenService = game:GetService("TweenService")
+local function CreateSmoothSwitchButton(text, order, state, callback)
+    local container = Instance.new("Frame")
+    container.Size = UDim2.new(0.8,0,0,40)
+    container.BackgroundColor3 = Color3.fromRGB(50,50,50)
+    container.AnchorPoint = Vector2.new(0.5,0)
+    container.Position = UDim2.new(0.5,0,0,0)
+    container.LayoutOrder = order
+    container.Parent = MainFrame
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0,8)
+    corner.Parent = container
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(0.7,0,1,0)
+    label.BackgroundTransparency = 1
+    label.Text = text
+    label.TextColor3 = Color3.fromRGB(255,255,255)
+    label.Font = Enum.Font.Gotham
+    label.TextSize = 18
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = container
+
+    local slider = Instance.new("Frame")
+    slider.Size = UDim2.new(0.3,0,0.6,0)
+    slider.Position = UDim2.new(state and 0.7 or 0,0,0.2,0)
+    slider.BackgroundColor3 = state and Color3.fromRGB(0,162,255) or Color3.fromRGB(150,150,150)
+    slider.AnchorPoint = Vector2.new(0,0)
+    slider.Parent = container
+
+    local sliderCorner = Instance.new("UICorner")
+    sliderCorner.CornerRadius = UDim.new(0,8)
+    sliderCorner.Parent = slider
+
+    container.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            state = not state
+            callback(state)
+            TweenService:Create(slider, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), 
+                {Position = UDim2.new(state and 0.7 or 0,0,0.2,0), BackgroundColor3 = state and Color3.fromRGB(0,162,255) or Color3.fromRGB(150,150,150)}
+            ):Play()
+        end
+    end)
+
+    return container
+end
+
+-- Switch tombol
+local ESPSwitch = CreateSmoothSwitchButton("ESP", 2, ESPEnabled, function(s) ESPEnabled = s end)
+local SpeedSwitch = CreateSmoothSwitchButton("Speed", 3, SpeedEnabled, function(s) SpeedEnabled = s end)
+local NoClipSwitch = CreateSmoothSwitchButton("NoClip", 4, NoClipEnabled, function(s) NoClipEnabled = s end)
+
+-- Teleport Buttons
+local function CreateTeleportButton(text, order, targetName)
+    return CreateSmoothSwitchButton(text, order, false, function()
+        for _, obj in pairs(workspace:GetDescendants()) do
+            if obj.Name == targetName and obj:IsA("BasePart") then
+                LocalPlayer.Character.HumanoidRootPart.CFrame = obj.CFrame + Vector3.new(0,3,0)
+                break
+            end
+        end
+    end)
+end
+
+local TeleportSecret = CreateTeleportButton("Teleport Secret", 5, "Secret")
+local TeleportOG = CreateTeleportButton("Teleport OGSecret", 6, "OGSecret")
+
+-- ESP function
+local function CreateESP(obj, color)
+    if obj:FindFirstChild("ESP") then obj.ESP:Destroy() end
+    if obj:FindFirstChild("ESPGlow") then obj.ESPGlow:Destroy() end
+
+    local box = Instance.new("BoxHandleAdornment")
+    box.Adornee = obj
+    box.Color = color
+    box.Transparency = 0.4
+    box.ZIndex = 10
+    box.Size = obj.Size
+    box.AlwaysOnTop = true
+    box.Parent = obj
+    box.Name = "ESP"
+
+    local highlight = Instance.new("Highlight")
+    highlight.Adornee = obj
+    highlight.FillColor = color
+    highlight.FillTransparency = 0.6
+    highlight.OutlineTransparency = 0.5
+    highlight.Parent = obj
+    highlight.Name = "ESPGlow"
+end
+
+-- RenderStepped loop
+RunService.RenderStepped:Connect(function()
+    if ESPEnabled then
+        for name, color in pairs(ESPObjects) do
+            for _, obj in pairs(workspace:GetDescendants()) do
+                if obj.Name == name and obj:IsA("BasePart") then
+                    CreateESP(obj, color)
+                end
+            end
+        end
+    else
+        for _, obj in pairs(workspace:GetDescendants()) do
+            if obj:FindFirstChild("ESP") then obj.ESP:Destroy() end
+            if obj:FindFirstChild("ESPGlow") then obj.ESPGlow:Destroy() end
+        end
+    end
+
+    -- Speed
+    if SpeedEnabled then
+        LocalPlayer.Character.Humanoid.WalkSpeed = 50
+    else
+        LocalPlayer.Character.Humanoid.WalkSpeed = 16
+    end
+
+    -- NoClip
+    if NoClipEnabled then
+        for _, part in pairs(LocalPlayer.Character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+    else
+        for _, part in pairs(LocalPlayer.Character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = true
+            end
+        end
+    end
+end)
+
+-- Tombol Z toggle GUI langsung (support mobile)
+local CloseButton = Instance.new("TextButton")
+CloseButton.Size = UDim2.new(0, 40, 0, 40)
+CloseButton.Position = UDim2.new(0.95, 0, 0.05, 0)
+CloseButton.AnchorPoint = Vector2.new(0.5, 0.5)
+CloseButton.BackgroundColor3 = Color3.fromRGB(255,50,50)
+CloseButton.Text = "Z"
+CloseButton.TextColor3 = Color3.fromRGB(255,255,255)
+CloseButton.Font = Enum.Font.GothamBold
+CloseButton.TextSize = 24
+CloseButton.Parent = ScreenGui
+
+local Corner = Instance.new("UICorner")
+Corner.CornerRadius = UDim.new(0,8)
+Corner.Parent = CloseButton
+
+CloseButton.Activated:Connect(function()
+    GUIVisible = not GUIVisible
+    MainFrame.Visible = GUIVisible
+end)
+
+print("ZindanHub Modern v5.3 Mobile-Ready Loaded ✅")
